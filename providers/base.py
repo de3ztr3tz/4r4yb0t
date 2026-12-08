@@ -188,7 +188,8 @@ def title_of(text: str) -> str:
                     if block:
                         break
                     continue
-                if _LABEL_LINE.match(nl):
+                # next field: "WRITE UP:" alone, or "TYPE: Machine" inline
+                if _LABEL_LINE.match(nl) or re.match(r"^[*_#>\s]*[A-Za-z][A-Za-z ]{1,15}[*_\s]*:\s+\S", nl):
                     break
                 block.append(nl)
             title = " ".join(block)

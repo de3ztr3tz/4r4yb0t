@@ -30,13 +30,18 @@ Reactions on the source message: ✅ routed · 🔁 already has a post · ⚠️
 Each item gets only one forum post, tracked in `routed.json`. If you delete a post, the item can be routed again.
 
 ## Providers
-`PROVIDERS=custom,htb,generic`: they run in this order, and the first match wins.
+`PROVIDERS=custom,htb,template,generic`: they run in this order, and the first match wins.
 
 | Provider | Matches | Configured by |
 |---|---|---|
 | `custom` | Challenges you list yourself, plus regex rules for any format/platform | `routes.json` (reloaded automatically when edited) |
 | `htb` | HTB challenges, machines, Sherlocks, Pro Labs, Fortresses | `HTB_*` |
+| `template` | Writeups in the [writeup template](WRITEUP_TEMPLATE.md) from **any** platform (`THM \| Blue \| Complete`, ...) | `MACHINE_FORUM`, `CHALLENGE_FORUM`, ... (default: the HTB forum of the same type) |
 | `generic` | Other CTF posts like `Baby Heap - Pwn - Easy`, `[Web] Name`, or `Category: web` lines | `GENERIC_*` |
+
+### Writeup template
+[WRITEUP_TEMPLATE.md](WRITEUP_TEMPLATE.md) describes the post format the bot understands for every platform:
+a `TITLE:` block with `<Platform> | <Name> | <Status>`, plus optional `TYPE:`, `CATEGORY:`, `DIFFICULTY:` and `URL:` lines.
 
 ### routes.json
 Copy `routes.example.json` to `routes.json`. It supports two kinds of entries:

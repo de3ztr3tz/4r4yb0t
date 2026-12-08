@@ -263,7 +263,9 @@ class RouterBot(discord.Client):
         Platform / difficulty / status are applied when the forum already has
         such a tag, and only created when TAG_PLATFORM / TAG_DIFFICULTY / TAG_STATUS say so.
         """
-        wanted: list[tuple[str, bool]] = [(ch.category, True)]
+        # placeholder categories are only applied if the forum already has such a tag
+        vague = ch.category.lower() in ("uncategorized", "other", "unknown")
+        wanted: list[tuple[str, bool]] = [(ch.category, not vague)]
         if ch.difficulty != "Unknown":
             wanted.append((ch.difficulty, TAG_DIFFICULTY))
         if ch.status:

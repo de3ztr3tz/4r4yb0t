@@ -20,6 +20,7 @@ from urllib.parse import quote, unquote
 import aiohttp
 
 from .base import Challenge, Provider, candidates, normalize, title_of, to_int, words
+from .template import kind_from, label
 
 log = logging.getLogger("provider.htb")
 
@@ -471,6 +472,12 @@ class HTBProvider(Provider):
         """Several types share this name: decide which one the post is about."""
         if len(hits) == 1:
             return hits[0]
+        # 0) the template's "TYPE: Machine" line
+        typed = kind_from(label(text, "type", "kind"))
+        if typed:
+            for h in hits:
+                if h.kind == typed:
+                    return h
         # 1) the title says so: "HTB Fortress ...", "(Windows, Medium)", "(Pwn, Hard)"
         hinted = [h for h in hits if re.search(KIND_HINTS[h.kind], header, re.I)]
         if len(hinted) == 1:

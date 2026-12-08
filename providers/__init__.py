@@ -1,7 +1,7 @@
 """Provider registry.
 
 PROVIDERS in .env lists which providers run and in what order; the first one
-that recognises a message wins. Default: custom,htb,generic
+that recognises a message wins. Default: custom,htb,template,generic
 
 To add a platform: write providers/<name>.py with a Provider subclass and add
 a builder for it to BUILDERS below.
@@ -17,8 +17,10 @@ from .base import Challenge, Provider
 from .custom import CustomProvider
 from .generic import GenericProvider
 from .htb import KINDS as HTB_KINDS, HTBProvider
+from .template import TemplateProvider
 
 log = logging.getLogger("providers")
+DEFAULT_ORDER = "custom,htb,template,generic"
 
 
 def _env(name: str, default: str = "") -> str:
@@ -42,6 +44,13 @@ def _build_htb(cutoff: float) -> Provider | None:
     )
 
 
+def _build_template(cutoff: float) -> Provider:
+    # MACHINE_FORUM, CHALLENGE_FORUM, ... fall back to the HTB_*_FORUM of the same type,
+    # so other platforms land in the same forums as HTB unless told otherwise.
+    forums = {k: _env(f"{k.upper()}_FORUM") or _env(f"HTB_{k.upper()}_FORUM") or None for k in HTB_KINDS}
+    return TemplateProvider(forums=forums)
+
+
 def _build_custom(cutoff: float) -> Provider:
     return CustomProvider(_env("ROUTES_FILE", "routes.json"), cutoff=cutoff)
 
@@ -56,12 +65,13 @@ def _build_generic(cutoff: float) -> Provider:
 BUILDERS: dict[str, Callable[[float], Provider | None]] = {
     "custom": _build_custom,
     "htb": _build_htb,
+    "template": _build_template,
     "generic": _build_generic,
 }
 
 
 def load_providers(cutoff: float) -> list[Provider]:
-    order = [p.strip().lower() for p in _env("PROVIDERS", "custom,htb,generic").split(",")]
+    order = [p.strip().lower() for p in _env("PROVIDERS", DEFAULT_ORDER).split(",")]
     providers = []
     for key in order:
         if not key:
