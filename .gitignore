@@ -1,0 +1,6 @@
+.env
+routed.json
+*.tmp
+__pycache__/
+.venv/
+*-report-*.md

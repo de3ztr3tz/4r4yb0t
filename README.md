@@ -1,0 +1,78 @@
+# Challenge Router
+
+Watches Discord channel(s) for challenge posts, works out what each post is
+about, and creates a forum post for it in the right forum, tagged by category.
+
+Default layout (all configurable in `.env`, channels by name or ID):
+
+| Posted in `htb-g3n3r4l` | Goes to | Tagged by |
+|---|---|---|
+| HTB challenge | `ch4ll3ng3z` | Category (Web, Pwn, Crypto, ...) |
+| HTB machine | `m4ch1n3z` | OS (Linux, Windows, ...) |
+| HTB Sherlock | `sh3rl0ckz` | Category (DFIR, SOC, Malware Analysis, ...) |
+| HTB Pro Lab | `pr0-l4bz` | Pro Lab |
+| HTB Fortress | `f0rtr3ss3z` | Fortress |
+| Other CTFs / your own challenges | `ch4ll3ng3z` (or per-entry forum) | Category + platform |
+
+Set `TAG_DIFFICULTY=true` to also tag by difficulty, and `TAG_PLATFORM=false` to drop the platform tag.
+
+## What counts as a challenge post
+Every message in the source channel is checked against the HTB data pulled with your API token.
+The HTB data decides what it is (challenge, machine, Sherlock, Pro Lab, Fortress) and therefore which forum it goes to.
+Links, exact names, names inside a sentence, and typos all match. When a name exists in more than one type,
+words like "machine" or "sherlock" in the message decide; otherwise challenges win, then machines, and so on.
+
+Some HTB names are ordinary words (Help, Active, Legacy). If normal chat gets routed by mistake, set
+`HTB_LOOSE_MATCH=false`. Then only messages with an HTB link, a `code`/**bold** name, or words like
+*htb / machine / box / sherlock / challenge* are checked.
+
+Reactions on the source message: ✅ routed · 🔁 already has a post · ⚠️ error (❓ no match, if `REACT_UNMATCHED=true`).
+Each item gets only one forum post, tracked in `routed.json`. If you delete a post, the item can be routed again.
+
+## Providers
+`PROVIDERS=custom,htb,generic`: they run in this order, and the first match wins.
+
+| Provider | Matches | Configured by |
+|---|---|---|
+| `custom` | Challenges you list yourself, plus regex rules for any format/platform | `routes.json` (reloaded automatically when edited) |
+| `htb` | HTB challenges, machines, Sherlocks, Pro Labs, Fortresses | `HTB_*` |
+| `generic` | Other CTF posts like `Baby Heap - Pwn - Easy`, `[Web] Name`, or `Category: web` lines | `GENERIC_*` |
+
+### routes.json
+Copy `routes.example.json` to `routes.json`. It supports two kinds of entries:
+- **`challenges`**: a fixed list. Each entry is matched by name, aliases or URL. It can set
+  `platform`, `category`, `difficulty`, `url`, `description`, `author`, extra `fields`,
+  extra `tags`, and `forum` (name or ID) to post into a specific forum.
+- **`rules`**: regex patterns. The named groups `name`, `category`, `difficulty`, `id`, `url`,
+  `description` fill in the challenge. Anything missing falls back to the rule's own values, then keyword detection.
+
+### Adding a new platform
+1. Create `providers/<name>.py` with a `Provider` subclass that implements `async match(text) -> Challenge | None`.
+   Optionally also implement `refresh()` and `details()`.
+2. Add a builder for it to `BUILDERS` in `providers/__init__.py`.
+3. Add its key to `PROVIDERS` in `.env`.
+
+Use `providers/htb.py` as the template for API-backed platforms.
+
+## Setup
+1. **Python 3.10+** from python.org (tick "Add python.exe to PATH").
+2. **Discord bot**: create an app at https://discord.com/developers/applications → Bot →
+   enable **Message Content Intent**. Invite it with the scopes `bot applications.commands` and these permissions:
+   View Channels, Send Messages, Read Message History, Add Reactions, Embed Links,
+   Create Public Threads, Send Messages in Threads, **Manage Channels** (only needed to create forum tags).
+   Make sure it can see `htb-g3n3r4l` and all five forums. Check any private-category permission overrides.
+3. **HTB App Token**: app.hackthebox.com → Profile Settings → App Tokens.
+4. Copy `.env.example` to `.env`, then fill in `DISCORD_TOKEN` and `HTB_API_TOKEN` (`GUILD_ID` is optional). The channel names are already filled in.
+5. Run:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   python bot.py
+   ```
+   On startup, the log lists each forum it found, or which ones it couldn't find.
+
+## Slash commands
+- `/route <text> [platform]`: route something by name, link or text
+- `/backfill [limit]`: route items from older messages in the source channel(s)
+- `/refresh`: reload HTB data and `routes.json`

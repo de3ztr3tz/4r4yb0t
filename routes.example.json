@@ -1,0 +1,30 @@
+{
+  "challenges": [
+    {
+      "platform": "MyCTF 2026",
+      "name": "Baby Heap",
+      "aliases": ["babyheap", "baby-heap"],
+      "category": "Pwn",
+      "difficulty": "Easy",
+      "url": "https://ctf.example.com/challenges#Baby%20Heap",
+      "description": "A gentle intro to tcache poisoning.",
+      "author": "someone",
+      "fields": { "Points": "100" },
+      "tags": ["MyCTF 2026"],
+      "forum": null
+    }
+  ],
+  "rules": [
+    {
+      "platform": "CTFd",
+      "pattern": "^\s*\[(?P<category>[^\]]+)\]\s*(?P<name>[^(\n]+?)\s*(?:\((?P<difficulty>[^)]+)\))?\s*$",
+      "tags": [],
+      "forum": null
+    },
+    {
+      "platform": "TryHackMe",
+      "pattern": "tryhackme\.com/room/(?P<id>[\w-]+)",
+      "category": "Misc"
+    }
+  ]
+}
