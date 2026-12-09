@@ -300,6 +300,11 @@ class RouterBot(discord.Client):
             # a category named like the platform: TryHackMe -> Try H4ck M3
             category = next((c for c in self.all_categories() if leet_key(c.name) in keys), None)
         if category is None:
+            log.info("Platform %r (%s): no forum or category with that name - using the %s forum. "
+                     "Visible categories: %s | forums: %s",
+                     ch.platform, "/".join(sorted(keys)), ch.kind,
+                     ", ".join(repr(c.name) for c in self.all_categories()) or "none",
+                     ", ".join(repr(f.name) for f in self.all_forums()) or "none")
             return None
 
         forums = self.category_forums(category)
@@ -472,7 +477,8 @@ class RouterBot(discord.Client):
                 reason=f"Routed {ch.key}",
             )
             self.store.set(ch.key, created.thread.id)
-            log.info("Routed %s %r (%s) -> thread %s", ch.platform, ch.name, ch.category, created.thread.id)
+            log.info("Routed %s %r (%s) -> #%s thread %s", ch.platform, ch.name, ch.category,
+                     forum.name, created.thread.id)
             return created.thread, True
 
     # ------------------------------------------------------ copying writeups
