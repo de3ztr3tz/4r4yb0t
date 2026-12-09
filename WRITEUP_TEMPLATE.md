@@ -65,7 +65,16 @@ CATEGORY: Pwn
 ```
 Goes to the challenges forum, tagged Pwn / MyCTF 2026.
 
+## Routing by platform
+
+The platform goes first: a writeup lands in its platform's Discord category
+(`Raijin | ...` → `r41j1n`, `THM | ...` → the `Try H4ck M3` category), in the forum
+for its TYPE there, or in the category's only forum. A category with no forum gets
+one created. See "Routing by platform" in the README.
+
 ## Routing by type
+
+Platforms with no category or forum of their own go by TYPE:
 
 | TYPE | Forum (`.env`) |
 |---|---|

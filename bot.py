@@ -26,6 +26,7 @@ load_dotenv()
 
 from providers import Challenge, Provider, load_providers  # noqa: E402 (needs env loaded)
 from providers.base import title_of  # noqa: E402
+from providers.platforms import PlatformDirectory, kind_matches, leet_key, slug  # noqa: E402
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -77,6 +78,9 @@ COPY_ORIGINAL = _flag("COPY_ORIGINAL", True)         # copy the writeup text/fil
 FOLLOW_CHUNKS = _flag("FOLLOW_CHUNKS", True)         # append follow-up messages of a split writeup
 CHUNK_WINDOW_MIN = int(_env("CHUNK_WINDOW_MINUTES", "15"))
 DELETE_ORIGINAL = _flag("DELETE_ORIGINAL", False)    # delete the source message once copied (moves it)
+PLATFORM_ROUTING = _flag("PLATFORM_ROUTING", True)   # route by the platform's Discord category / forum
+CREATE_PLATFORM_FORUMS = _flag("CREATE_PLATFORM_FORUMS", True)  # create a forum in an empty platform category
+ROUTES_FILE = _env("ROUTES_FILE", "routes.json")
 
 for _name, _val in (("DISCORD_TOKEN", DISCORD_TOKEN), ("SOURCE_CHANNELS", SOURCES),
                     ("FORUM", DEFAULT_FORUM)):
@@ -157,6 +161,8 @@ class RouterBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.providers: list[Provider] = load_providers(MATCH_CUTOFF)
         self.store = Store(STORE_PATH)
+        self.platforms = PlatformDirectory(ROUTES_FILE)
+        self.created_forums: dict[int, discord.ForumChannel] = {}  # category id -> forum we created
         self.route_lock = asyncio.Lock()
         # (channel id, poster) -> (thread id, time of last message) for split writeups
         self.last_thread: dict[tuple, tuple[int, object]] = {}
@@ -228,10 +234,106 @@ class RouterBot(discord.Client):
                 except discord.HTTPException:
                     return None
             return ch if isinstance(ch, discord.ForumChannel) else None
-        forums = [c for c in self.get_all_channels()
-                  if isinstance(c, discord.ForumChannel) and (not GUILD_ID or c.guild.id == GUILD_ID)]
+        forums = self.all_forums()
         exact = [c for c in forums if _plain(c.name) == _plain(ref)]
         return (exact or [c for c in forums if channel_is(c, ref)] or [None])[0]
+
+    def all_forums(self) -> list[discord.ForumChannel]:
+        forums = [c for c in self.get_all_channels()
+                  if isinstance(c, discord.ForumChannel) and (not GUILD_ID or c.guild.id == GUILD_ID)]
+        return forums + [f for f in self.created_forums.values() if f not in forums]
+
+    def all_categories(self) -> list[discord.CategoryChannel]:
+        return [c for c in self.get_all_channels()
+                if isinstance(c, discord.CategoryChannel) and (not GUILD_ID or c.guild.id == GUILD_ID)]
+
+    def category(self, ref: str) -> discord.CategoryChannel | None:
+        """Find a channel category by ID or by name (emoji / leetspeak ignored)."""
+        cats = self.all_categories()
+        if ref.isdigit():
+            return next((c for c in cats if c.id == int(ref)), None)
+        return next((c for c in cats if leet_key(c.name) == leet_key(ref)), None)
+
+    def category_forums(self, category: discord.CategoryChannel) -> list[discord.ForumChannel]:
+        forums = [c for c in category.channels if isinstance(c, discord.ForumChannel)]
+        made = self.created_forums.get(category.id)
+        return forums + [made] if made and made not in forums else forums
+
+    async def forum_for(self, ch: Challenge) -> discord.ForumChannel:
+        """Where a post goes.
+
+        A forum pinned in routes.json wins. Otherwise the platform decides
+        (routes.json "platforms" entry, then a forum or category named like the
+        platform, leetspeak ignored); within a platform category the forum for
+        the post's type, or its only forum, or a new one. Platforms with no
+        category or forum of their own use the per-type forums as before.
+        """
+        type_ref = ch.forum or DEFAULT_FORUM
+        if PLATFORM_ROUTING and not ch.forum_pinned:
+            found = await self.platform_forum(ch, type_ref)
+            if found:
+                return found
+        forum = await self.forum(type_ref)
+        if forum is None:
+            raise RuntimeError(f"Forum {type_ref!r} not found or not a forum channel")
+        return forum
+
+    async def platform_forum(self, ch: Challenge, type_ref: str) -> discord.ForumChannel | None:
+        keys, entry = self.platforms.lookup(ch.platform)
+        category = None
+        if entry and entry.category:
+            category = self.category(entry.category)
+            if category is None:
+                log.warning("Platform %r: category %r not found", entry.name, entry.category)
+        if entry and entry.forum:
+            forum = await self.forum(entry.forum)
+            if forum:
+                return forum
+            if category and not entry.forum.isdigit():
+                return await self.create_platform_forum(category, entry.forum, ch)
+            log.warning("Platform %r: forum %r not found", entry.name, entry.forum)
+        if category is None:
+            # a forum named like the platform: Raijin -> r41j1n
+            forum = next((f for f in self.all_forums() if leet_key(f.name) in keys), None)
+            if forum:
+                return forum
+            # a category named like the platform: TryHackMe -> Try H4ck M3
+            category = next((c for c in self.all_categories() if leet_key(c.name) in keys), None)
+        if category is None:
+            return None
+
+        forums = self.category_forums(category)
+        type_forum = await self.forum(type_ref)
+        if type_forum in forums:  # e.g. HTB: the per-type forum is already in its category
+            return type_forum
+        by_kind = [f for f in forums if kind_matches(ch.kind, f.name)]
+        if by_kind:
+            return by_kind[0]
+        if forums:
+            if len(forums) > 1:
+                log.info("Category %r has several forums and none for %s posts - using #%s",
+                         category.name, ch.kind, forums[0].name)
+            return forums[0]
+        return await self.create_platform_forum(category, slug(category.name), ch)
+
+    async def create_platform_forum(self, category: discord.CategoryChannel, name: str,
+                                    ch: Challenge) -> discord.ForumChannel | None:
+        """Create a forum in a platform category that has none (needs Manage Channels)."""
+        made = self.created_forums.get(category.id)
+        if made and leet_key(made.name) == leet_key(name):
+            return made
+        if not CREATE_PLATFORM_FORUMS:
+            log.info("Category %r has no forum and CREATE_PLATFORM_FORUMS is off", category.name)
+            return None
+        try:
+            forum = await category.guild.create_forum(
+                name=name, category=category, reason=f"Writeups for {ch.platform}")
+        except discord.HTTPException as exc:
+            log.warning("Could not create forum %r in %r: %s (needs Manage Channels)", name, category.name, exc)
+            return None
+        self.created_forums[category.id] = forum
+        log.info("Created forum #%s in category %r for %s", forum.name, category.name, ch.platform)
+        return forum
 
     async def tag_for(self, forum: discord.ForumChannel, name: str,
                       create: bool = True) -> discord.ForumTag | None:
@@ -287,6 +389,8 @@ class RouterBot(discord.Client):
         return tags[:MAX_TAGS_PER_POST]
 
     async def target_forums(self) -> list[discord.ForumChannel]:
+        if PLATFORM_ROUTING:  # posts can land in any platform forum (only the bot's own are touched)
+            return self.all_forums()
         refs = {DEFAULT_FORUM} | {f for p in self.providers for f in getattr(p, "forums", {}).values() if f}
         refs |= {getattr(p, "forum", None) for p in self.providers} - {None}
         forums = []
@@ -342,10 +446,7 @@ class RouterBot(discord.Client):
             if existing:
                 return existing, False
 
-            forum_ref = ch.forum or DEFAULT_FORUM
-            forum = await self.forum(forum_ref)
-            if forum is None:
-                raise RuntimeError(f"Forum {forum_ref!r} not found or not a forum channel")
+            forum = await self.forum_for(ch)
 
             try:
                 ch = await provider.details(ch)

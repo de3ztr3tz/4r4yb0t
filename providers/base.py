@@ -30,6 +30,7 @@ class Challenge:
     tags: list[str] = field(default_factory=list)          # extra forum tags
     forum: str | None = None         # target forum: channel ID or name (overrides default)
     kind: str = "challenge"          # challenge / machine / sherlock / prolab / fortress ...
+    forum_pinned: bool = False       # forum set by the user (routes.json): skip platform routing
 
     @property
     def key(self) -> str:

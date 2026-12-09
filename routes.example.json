@@ -1,4 +1,10 @@
 {
+  "platforms": [
+    { "name": "TryHackMe", "aliases": ["THM", "Try Hack Me"], "category": "Try H4ck M3" },
+    { "name": "Huntress", "aliases": ["Huntress CTF"], "category": "Huntr3ss" },
+    { "name": "KryptSec", "aliases": ["Advent of AI Sec"], "category": "Krypts3c", "forum": "4dv3nt-0f-41-s3c" },
+    { "name": "Raijin", "category": "M1n1ng", "forum": "r41j1n" }
+  ],
   "challenges": [
     {
       "platform": "MyCTF 2026",
@@ -17,13 +23,13 @@
   "rules": [
     {
       "platform": "CTFd",
-      "pattern": "^\s*\[(?P<category>[^\]]+)\]\s*(?P<name>[^(\n]+?)\s*(?:\((?P<difficulty>[^)]+)\))?\s*$",
+      "pattern": "^\\s*\\[(?P<category>[^\\]]+)\\]\\s*(?P<name>[^(\\n]+?)\\s*(?:\\((?P<difficulty>[^)]+)\\))?\\s*$",
       "tags": [],
       "forum": null
     },
     {
       "platform": "TryHackMe",
-      "pattern": "tryhackme\.com/room/(?P<id>[\w-]+)",
+      "pattern": "tryhackme\\.com/room/(?P<id>[\\w-]+)",
       "category": "Misc"
     }
   ]

@@ -12,6 +12,7 @@ Default layout (all configurable in `.env`, channels by name or ID):
 | HTB Sherlock | `sh3rl0ckz` | Category (DFIR, SOC, Malware Analysis, ...) |
 | HTB Pro Lab | `pr0-l4bz` | Pro Lab |
 | HTB Fortress | `f0rtr3ss3z` | Fortress |
+| Other platforms (Raijin, THM, ...) | their own Discord category / forum (see [Routing by platform](#routing-by-platform)) | Category + platform |
 | Other CTFs / your own challenges | `ch4ll3ng3z` (or per-entry forum) | Category + platform |
 
 Set `TAG_DIFFICULTY=true` to also tag by difficulty, and `TAG_PLATFORM=false` to drop the platform tag.
@@ -43,8 +44,32 @@ Each item gets only one forum post, tracked in `routed.json`. If you delete a po
 [WRITEUP_TEMPLATE.md](WRITEUP_TEMPLATE.md) describes the post format the bot understands for every platform:
 a `TITLE:` block with `<Platform> | <Name> | <Status>`, plus optional `TYPE:`, `CATEGORY:`, `DIFFICULTY:` and `URL:` lines.
 
+### Routing by platform
+Each Discord category is a platform, and a writeup goes to its platform's forums.
+The platform is the first part of the title (`Raijin | Name | Complete`):
+
+1. A `platforms` entry in `routes.json`, if one matches the name or an alias.
+2. A forum named like the platform: `Raijin` → `r41j1n`.
+3. A category named like the platform: `TryHackMe` / `THM` → `Try H4ck M3`. Inside it, the post goes to:
+   - the forum for the post's type (machines, challenges, …), or
+   - the category's only forum, or
+   - a new forum the bot creates there, when the category has none (`CREATE_PLATFORM_FORUMS`, needs Manage Channels).
+4. If nothing matches, the per-type forums (`MACHINE_FORUM`, `CHALLENGE_FORUM`, …).
+
+Names are compared ignoring case, emoji, separators and leetspeak (`4→a 3→e 1→i 0→o 5→s 7→t`),
+so `Try H4ck M3` is `TryHackMe`. `THM` and `HTB` are built-in aliases. A `forum` set on a
+`challenges` entry or rule in `routes.json` always wins. Set `PLATFORM_ROUTING=false` to turn this off.
+
+```json
+"platforms": [
+  { "name": "TryHackMe", "aliases": ["THM"], "category": "Try H4ck M3" },
+  { "name": "KryptSec", "aliases": ["Advent of AI Sec"], "category": "Krypts3c", "forum": "4dv3nt-0f-41-s3c" }
+]
+```
+`category` and `forum` take a name or an ID. A `forum` that doesn't exist yet is created in `category`.
+
 ### routes.json
-Copy `routes.example.json` to `routes.json`. It supports two kinds of entries:
+Copy `routes.example.json` to `routes.json`. Besides `platforms` (above), it supports two kinds of entries:
 - **`challenges`**: a fixed list. Each entry is matched by name, aliases or URL. It can set
   `platform`, `category`, `difficulty`, `url`, `description`, `author`, extra `fields`,
   extra `tags`, and `forum` (name or ID) to post into a specific forum.

@@ -111,6 +111,7 @@ class CustomProvider(Provider):
             fields={str(k): str(v) for k, v in (e.get("fields") or {}).items()},
             tags=list(e.get("tags") or []),
             forum=_forum(e),
+            forum_pinned=_forum(e) is not None,
             kind=e.get("kind") or "challenge",
         )
 
@@ -136,6 +137,7 @@ class CustomProvider(Provider):
                 description=g.get("description") or rule.get("description"),
                 tags=list(rule.get("tags") or []),
                 forum=_forum(rule),
+                forum_pinned=_forum(rule) is not None,
                 kind=rule.get("kind") or "challenge",
             )
         return None
