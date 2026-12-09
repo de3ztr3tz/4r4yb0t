@@ -25,7 +25,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from providers import Challenge, Provider, load_providers  # noqa: E402 (needs env loaded)
-from providers.base import title_of  # noqa: E402
+from providers.base import title_of, well_formed_url  # noqa: E402
 from providers.platforms import PlatformDirectory, kind_matches, leet_key, slug  # noqa: E402
 
 logging.basicConfig(
@@ -452,6 +452,10 @@ class RouterBot(discord.Client):
                 ch = await provider.details(ch)
             except Exception:
                 log.exception("Provider %s failed to fetch details for %r", provider.name, ch.name)
+
+            if ch.url and not well_formed_url(ch.url):
+                log.warning("Ignoring malformed URL %r for %r", ch.url, ch.name)
+                ch.url = None
 
             tags = await self.tags_for(forum, ch)
 

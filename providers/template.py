@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 
 from .base import (Challenge, Provider, canonical_category, detect_category, detect_difficulty,
-                   normalize, title_of)
+                   normalize, title_of, well_formed_url)
 
 # TYPE: value -> kind (forum)
 TYPE_WORDS = {
@@ -117,9 +117,7 @@ class TemplateProvider(Provider):
         else:
             category = "Uncategorized"
 
-        url = label(text, "url", "link")
-        if url and not url.startswith("http"):
-            url = None
+        url = well_formed_url(label(text, "url", "link"))
 
         return Challenge(
             platform=platform,

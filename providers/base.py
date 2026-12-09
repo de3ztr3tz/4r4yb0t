@@ -63,6 +63,33 @@ class Provider(ABC):
 
 
 # ------------------------------------------------------------------ helpers
+_HOST_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$", re.I)
+
+
+def well_formed_url(url: str | None) -> str | None:
+    """The URL if Discord will accept it on an embed, else None.
+
+    Writeups often carry redacted links ("https://lab-/<...>.example.com");
+    Discord rejects the whole post when an embed URL is malformed.
+    """
+    from urllib.parse import urlsplit
+    url = (url or "").strip().strip("<>")
+    if not url or len(url) > 2000 or re.search(r"[\s<>\"`]", url):
+        return None
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        parts.port  # raises on a bad port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    if not (re.fullmatch(r"[\d.]+", host) or host == "localhost"
+            or all(_HOST_LABEL.match(label) for label in host.rstrip(".").split("."))):
+        return None
+    return url
+
+
 def normalize(text: str) -> str:
     """Lowercase and drop everything that isn't a letter or digit."""
     return re.sub(r"[^a-z0-9]", "", text.lower())
