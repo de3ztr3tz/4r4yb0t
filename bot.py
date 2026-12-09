@@ -390,7 +390,8 @@ class RouterBot(discord.Client):
 
     async def target_forums(self) -> list[discord.ForumChannel]:
         if PLATFORM_ROUTING:  # posts can land in any platform forum (only the bot's own are touched)
-            return self.all_forums()
+            return [f for f in self.all_forums()
+                    if f.permissions_for(f.guild.me).read_message_history]
         refs = {DEFAULT_FORUM} | {f for p in self.providers for f in getattr(p, "forums", {}).values() if f}
         refs |= {getattr(p, "forum", None) for p in self.providers} - {None}
         forums = []
