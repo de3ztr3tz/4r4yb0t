@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,14 +47,19 @@ KIND_WORDS = {
 }
 
 
+def plain_text(name: str) -> str:
+    """Styled Unicode letters to plain ones: '𝐊𝐫𝐲𝐩𝐭𝐬𝟑𝐜' -> 'Krypts3c' (also fullwidth, ...)."""
+    return unicodedata.normalize("NFKC", name)
+
+
 def leet_key(name: str) -> str:
-    """'💬｜Try H4ck M3' -> 'tryhackme'. Same transform on both sides of every comparison."""
-    return re.sub(r"[^a-z0-9]", "", name.lower().translate(LEET))
+    """'💬｜𝐓𝐫𝐲 𝐇𝟒𝐜𝐤 𝐌𝟑' -> 'tryhackme'. Same transform on both sides of every comparison."""
+    return re.sub(r"[^a-z0-9]", "", plain_text(name).lower().translate(LEET))
 
 
 def slug(name: str) -> str:
-    """Channel-style name for a new forum: 'Try H4ck M3' -> 'try-h4ck-m3'."""
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:100] or "writeups"
+    """Channel-style name for a new forum: '𝐓𝐫𝐲 𝐇𝟒𝐜𝐤 𝐌𝟑' -> 'try-h4ck-m3'."""
+    return re.sub(r"[^a-z0-9]+", "-", plain_text(name).lower()).strip("-")[:100] or "writeups"
 
 
 def kind_matches(kind: str, forum_name: str) -> bool:

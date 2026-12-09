@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,8 +49,9 @@ def _refs(value: str) -> list[str]:
 
 
 def _plain(name: str) -> str:
-    """'💬｜htb-g3n3r4l' -> 'htb-g3n3r4l' so channels can be named without emojis."""
-    return re.sub(r"[^a-z0-9_-]", "", name.lower()).strip("-_")
+    """'💬｜htb-g3n3r4l' -> 'htb-g3n3r4l' so channels can be named without emojis
+    (styled Unicode letters like '𝐡𝐭𝐛' count as plain ones)."""
+    return re.sub(r"[^a-z0-9_-]", "", unicodedata.normalize("NFKC", name).lower()).strip("-_")
 
 
 def channel_is(channel, ref: str) -> bool:
