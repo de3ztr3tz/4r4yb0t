@@ -25,6 +25,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from collector import MdFile, build_zips, dedupe, is_markdown  # noqa: E402
 from providers import Challenge, Provider, load_providers  # noqa: E402 (needs env loaded)
 from providers.base import title_of, well_formed_url  # noqa: E402
 from providers.platforms import PlatformDirectory, kind_matches, leet_key, slug  # noqa: E402
@@ -83,6 +84,8 @@ DELETE_ORIGINAL = _flag("DELETE_ORIGINAL", False)    # delete the source message
 PLATFORM_ROUTING = _flag("PLATFORM_ROUTING", True)   # route by the platform's Discord category / forum
 CREATE_PLATFORM_FORUMS = _flag("CREATE_PLATFORM_FORUMS", True)  # create a forum in an empty platform category
 ROUTES_FILE = _env("ROUTES_FILE", "routes.json")
+COLLECT_CHANNELS = _refs(_env("COLLECT_CHANNELS", "1556242099412803724"))  # where /collect looks for .md files
+COLLECT_DIR = Path(_env("COLLECT_DIR", "collected"))  # /collect also saves its zips here ("" = don't)
 
 for _name, _val in (("DISCORD_TOKEN", DISCORD_TOKEN), ("SOURCE_CHANNELS", SOURCES),
                     ("FORUM", DEFAULT_FORUM)):
@@ -432,6 +435,54 @@ class RouterBot(discord.Client):
                 pass
         return list(found.values())
 
+    # ---------------------------------------------------------- .md collection
+    async def collect_containers(self, guild: discord.Guild, only=None) -> list:
+        """The writeups channel(s) (COLLECT_CHANNELS) plus any threads in them.
+
+        Only these are scanned, not the forums or the source channels, so a file
+        is never collected twice.
+        """
+        def readable(c) -> bool:
+            p = c.permissions_for(guild.me)
+            return p.view_channel and p.read_message_history
+
+        parents = [only] if only is not None else [
+            c for c in guild.text_channels if any(channel_is(c, r) for r in COLLECT_CHANNELS)]
+        found: dict[int, object] = {}
+        for p in parents:
+            found[p.id] = p
+            for t in p.threads:
+                found[t.id] = t
+            try:
+                async for t in p.archived_threads(limit=None):
+                    found[t.id] = t
+            except discord.HTTPException as exc:
+                log.debug("No archived threads from #%s: %s", p.name, exc)
+        return [c for c in found.values() if readable(c)]
+
+    async def collect_md(self, containers: list, limit: int, on_progress=None) -> tuple[list[MdFile], int]:
+        """Download every .md attachment. Returns (files, number that failed to download)."""
+        files: list[MdFile] = []
+        failed = 0
+        for i, c in enumerate(containers, 1):
+            try:
+                async for m in c.history(limit=limit):
+                    for a in m.attachments:
+                        if not is_markdown(a.filename, a.content_type):
+                            continue
+                        try:
+                            data = await a.read()
+                        except discord.HTTPException:
+                            failed += 1
+                            continue
+                        files.append(MdFile(a.filename, data, c.name, m.author.display_name,
+                                            m.created_at, m.jump_url))
+            except discord.HTTPException as exc:
+                log.warning("Could not read #%s: %s", c.name, exc)
+            if on_progress and i % 5 == 0:
+                await on_progress(f"Scanning… {i}/{len(containers)} channels/threads, {len(files)} .md files so far")
+        return files, failed
+
     async def existing_thread(self, key: str) -> discord.Thread | None:
         thread_id = self.store.get(key)
         if not thread_id:
@@ -733,6 +784,58 @@ def register_commands(bot: RouterBot) -> None:
         await interaction.response.defer(thinking=True, ephemeral=True)
         outcomes = await run_backfill(bot, interaction, limit)
         await send_report(interaction, "Backfill", outcomes)
+
+    @bot.tree.command(name="collect",
+                      description="Download every .md file uploaded in the server and bundle them into a zip")
+    @app_commands.describe(
+        channel="Scan this channel instead of the writeups channel",
+        limit="Messages to scan per channel or thread (max 50000)",
+        public="Post the zip in the channel instead of only showing it to you",
+    )
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.guild_only()
+    async def collect_cmd(interaction: discord.Interaction,
+                          channel: discord.TextChannel | None = None,
+                          limit: app_commands.Range[int, 1, 50000] = 5000, public: bool = False):
+        await interaction.response.defer(thinking=True, ephemeral=not public)
+
+        async def say(text: str) -> None:
+            await progress(interaction, text)
+
+        containers = await bot.collect_containers(interaction.guild, channel)
+        files, failed = await bot.collect_md(containers, limit, say)
+        files, dupes = dedupe(files)
+        if not files:
+            await interaction.followup.send(
+                f"No .md files found in {len(containers)} channels/threads (scanned up to {limit} messages each). "
+                f"Looking for a channel named like: {', '.join(COLLECT_CHANNELS)}.")
+            return
+
+        zips = build_zips(files, getattr(interaction.guild, "filesize_limit", 10 * 1024 * 1024))
+        saved = ""
+        if str(COLLECT_DIR):
+            try:
+                COLLECT_DIR.mkdir(parents=True, exist_ok=True)
+                for name, blob, _ in zips:
+                    (COLLECT_DIR / name).write_bytes(blob)
+                saved = f"\nAlso saved to `{COLLECT_DIR}` on the bot's machine."
+            except OSError as exc:
+                log.warning("Could not save zips to %s: %s", COLLECT_DIR, exc)
+        note = (f"**{len(files)} .md files** from {len(containers)} channels/threads"
+                + (f" ({dupes} identical copies skipped)" if dupes else "")
+                + (f", {failed} failed to download" if failed else "")
+                + f". Each zip has the originals in `files/` plus a single `compiled.md`."
+                + (f" Split into {len(zips)} zips to fit the upload limit." if len(zips) > 1 else "") + saved)
+        await progress(interaction, "Collected - uploading…")
+        first = True
+        for name, blob, n in zips:
+            try:
+                await interaction.followup.send(note if first else f"`{name}` ({n} files)",
+                                                file=discord.File(io.BytesIO(blob), filename=name))
+            except discord.HTTPException as exc:
+                await interaction.followup.send(
+                    f"Could not upload `{name}` ({len(blob) // 1024} KB): {exc}." + saved)
+            first = False
 
     @bot.tree.command(name="rebuild",
                       description="Delete every forum post this bot created, then re-post them from the source channel")

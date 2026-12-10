@@ -106,3 +106,10 @@ Use `providers/htb.py` as the template for API-backed platforms.
 - `/route <text> [platform]`: route something by name, link or text
 - `/backfill [limit]`: route items from older messages in the source channel(s)
 - `/refresh`: reload HTB data and `routes.json`
+- `/collect [channel] [limit] [public]`: download every `.md` file uploaded in the writeups channel
+  (`📝┃wr1t3upz`, set by `COLLECT_CHANNELS`, an ID or name; threads in it are included; the forums are not
+  scanned, so nothing is collected twice) and bundle them into a zip. Each zip holds the originals in
+  `files/<channel>/` and one `compiled.md` joining them all with a header per file. Any identical files are
+  kept once; big collections are split into several zips to fit the
+  upload limit. Zips are also saved to `COLLECT_DIR` (default `collected/`, set it empty to disable).
+  Needs View Channel + Read Message History; the reply is private unless `public:True`.

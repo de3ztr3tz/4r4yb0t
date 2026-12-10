@@ -4,3 +4,4 @@ routed.json
 __pycache__/
 .venv/
 *-report-*.md
+collected/
